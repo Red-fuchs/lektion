@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# lektion - tiny lesson memory for any agent/bot loop.
+# lektion add  <text>            save one lesson
+# lektion harvest [text|-]       save every "LEKTION: ..." line of text (stdin if - or empty)
+# lektion get  <query> [k=3]     print top-k lessons for query (empty output if none)
+# lektion ls | rm <id> | block <query> [k]   (block = ready-to-paste prompt section)
+# Store: -d DIR | $LEKTION_DIR | ./.lektion . Backend: `mem` (BM25+vec) if on PATH, else built-in keyword scorer.
+# Env: LEKTION_BACKEND=mem|plain  LEKTION_TAG=LEKTION  LEKTION_MAX=400 (chars/lesson)
+set -euo pipefail
+dir=${LEKTION_DIR:-./.lektion}
+[[ ${1:-} == -d ]] && { dir=$2; shift 2; }
+cmd=${1:-help}; shift || true
+tag=${LEKTION_TAG:-LEKTION}; max=${LEKTION_MAX:-400}
+be=${LEKTION_BACKEND:-$(command -v mem >/dev/null && echo mem || echo plain)}
+mkdir -p "$dir"; f=$dir/lessons.tsv
+clean() { tr '\n\t' '  ' | cut -c1-"$max"; }
+add() { local t; t=$(printf %s "$1" | clean); [[ -n ${t// } ]] || return 0
+  if [[ $be == mem ]]; then MEM_DIR=$dir/mem mem add --tags lektion -- "$t" >/dev/null
+  else grep -qxF -- "$t" <(cut -f3- "$f" 2>/dev/null) && return 0
+    printf '%s\t%s\t%s\n' "$(date +%s)$RANDOM" "$(date +%F)" "$t" >> "$f"; fi; }
+get() { local q=$1 k=${2:-3}
+  if [[ $be == mem ]]; then MEM_DIR=$dir/mem mem search -k "$k" -- "$q" 2>/dev/null | grep -v '^\[' | cut -c1-"$max"
+  else [[ -f $f ]] || return 0
+    awk -F'\t' -v q="$(printf %s "$q" | tr 'A-Z' 'a-z')" -v k="$k" 'BEGIN{n=split(q,w,/[^[:alnum:]äöüß]+/)}
+      {l=tolower($3);s=0;for(i=1;i<=n;i++)if(length(w[i])>2&&index(l,w[i]))s++; if(s>0)print s"\t"NR"\t"$3}' "$f" |
+      sort -t$'\t' -k1,1nr -k2,2nr | head -n "$k" | cut -f3; fi; }
+case $cmd in
+  add) add "${1:?text}" ;;
+  harvest) txt=${1:--}; [[ $txt == - ]] && txt=$(cat)
+    grep -o "$tag:.*" <<<"$txt" | while IFS= read -r l; do add "$l"; done || true ;;
+  get) get "${1:?query}" "${2:-3}" ;;
+  block) r=$(get "${1:-general}" "${2:-3}"); [[ -n $r ]] && printf 'Learned (corrections, obey; emit new ones as "%s: mistake -> correct"):\n%s\n' "$tag" "$r" || true ;;
+  ls) if [[ $be == mem ]]; then MEM_DIR=$dir/mem mem ls; else cut -f1,2,3 "$f" 2>/dev/null; fi ;;
+  rm) id=${1:?id}; if [[ $be == mem ]]; then MEM_DIR=$dir/mem mem rm "$id"; else grep -v "^$id	" "$f" > "$f.t" || true; mv "$f.t" "$f"; fi ;;
+  *) sed -n '2,7p' "$0" | sed 's/^# //' ;;
+esac
