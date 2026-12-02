@@ -1,6 +1,6 @@
 # lektion
 
-Tiny lesson memory for any agent/bot loop. A bot gets corrected → writes one `LEKTION: mistake -> correct` line → next run the relevant lessons are retrieved (hybrid BM25+vector via [`mem`](https://github.com/Red-fuchs/mem) if installed, else a built-in keyword scorer) and injected into the prompt. ~300 tokens instead of a growing log.
+Tiny lesson memory for any agent/bot loop. A bot gets corrected → writes one `LEKTION: mistake -> correct` line → next run the relevant lessons are retrieved (hybrid BM25+vector via `mem` (a local BM25+vec note CLI) if installed, else a built-in keyword scorer) and injected into the prompt. ~300 tokens instead of a growing log.
 
 Single bash script, no deps (`mem` optional). Works with any LLM CLI/API: it only reads and writes text.
 
